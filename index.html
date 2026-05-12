@@ -1,0 +1,247 @@
+﻿<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VoiceMaster TTS Pro</title>
+    <style>
+        :root {
+            --primary: #8e44ad;
+            --primary-hover: #9b59b6;
+            --stop: #d63031; /* Колір для активного стану (зупинки) */
+            --bg: #f5f6fa;
+            --card: #ffffff;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+        }
+
+        body {
+            background: var(--bg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            background: var(--card);
+            width: 100%;
+            max-width: 500px;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+
+        h1 {
+            color: #2f3640;
+            margin-bottom: 20px;
+            text-align: center;
+            font-size: 1.8rem;
+        }
+
+        textarea {
+            width: 100%;
+            height: 150px;
+            padding: 15px;
+            border: 2px solid #dcdde1;
+            border-radius: 12px;
+            resize: none;
+            font-size: 1rem;
+            outline: none;
+            transition: border-color 0.3s;
+            margin-bottom: 20px;
+        }
+
+            textarea:focus {
+                border-color: var(--primary);
+            }
+
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        label {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: #7f8c8d;
+        }
+
+        select, input[type="range"] {
+            width: 100%;
+            cursor: pointer;
+        }
+
+        select {
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #dcdde1;
+            outline: none;
+        }
+
+        button {
+            width: 100%;
+            padding: 15px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease; /* Плавна анімація для всіх властивостей */
+            position: relative;
+            overflow: hidden;
+        }
+
+            button:hover {
+                background: var(--primary-hover);
+            }
+
+            button:active {
+                transform: scale(0.98);
+            }
+
+            /* --- ВІЗУАЛЬНИЙ ІНДИКАТОР (CSS КЛАС ДЛЯ СТАНУ "ГОВОРЮ") --- */
+
+            button.speaking {
+                background: var(--stop); /* Зміна кольору */
+                /* Додаємо анімацію пульсації (звукова хвиля) */
+                animation: pulse-wave 1.5s infinite;
+            }
+
+                button.speaking:hover {
+                    background: #ff7675; /* Світліший червоний при наведенні */
+                }
+
+        /* Анімація звукової хвилі навколо кнопки */
+        @keyframes pulse-wave {
+            0% {
+                box-shadow: 0 0 0 0 rgba(214, 48, 49, 0.7);
+            }
+
+            70% {
+                box-shadow: 0 0 0 15px rgba(214, 48, 49, 0);
+            }
+
+            100% {
+                box-shadow: 0 0 0 0 rgba(214, 48, 49, 0);
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Text to Speech 🗣️</h1>
+
+        <textarea id="text-input" placeholder="Введіть текст для озвучення..."></textarea>
+
+        <div class="controls">
+            <div class="control-group">
+                <label for="voice-select">Оберіть голос:</label>
+                <select id="voice-select"></select>
+            </div>
+
+            <div class="control-group">
+                <label for="rate">Швидкість мовлення:</label>
+                <input type="range" id="rate" min="0.5" max="2" value="1" step="0.1">
+            </div>
+        </div>
+
+        <button id="speak-btn">Слухати 🔊</button>
+    </div>
+
+    <script>
+        const synth = window.speechSynthesis;
+        const textInput = document.querySelector('#text-input');
+        const voiceSelect = document.querySelector('#voice-select');
+        const rateInput = document.querySelector('#rate');
+        const speakBtn = document.querySelector('#speak-btn');
+
+        let voices = [];
+
+        function populateVoiceList() {
+            voices = synth.getVoices();
+            voiceSelect.innerHTML = '';
+            voices.forEach((voice) => {
+                const option = document.createElement('option');
+                option.textContent = `${voice.name} (${voice.lang})`;
+                if (voice.default) option.textContent += ' -- DEFAULT';
+                option.setAttribute('data-lang', voice.lang);
+                option.setAttribute('data-name', voice.name);
+                voiceSelect.appendChild(option);
+            });
+        }
+
+        if (speechSynthesis.onvoiceschanged !== undefined) {
+            speechSynthesis.onvoiceschanged = populateVoiceList;
+        }
+        populateVoiceList();
+
+        function speak() {
+            // --- НОВА ЛОГІКА: ЯКЩО ГОВОРЮ -> ЗУПИНЯЮ ---
+            if (synth.speaking) {
+                synth.cancel(); // Функція Web Speech API для зупинки
+                return; // Анімація зніметься через подію onend нижче
+            }
+
+            if (textInput.value !== '') {
+                const utterThis = new SpeechSynthesisUtterance(textInput.value);
+
+                // Налаштування голосу та швидкості
+                const selectedOption = voiceSelect.selectedOptions[0].getAttribute('data-name');
+                utterThis.voice = voices.find(v => v.name === selectedOption);
+                utterThis.rate = rateInput.value;
+
+                // --- ОБРОБНИКИ ПОДІЙ ДЛЯ АНІМАЦІЇ ---
+
+                // Подія 1: Початок читання
+                utterThis.onstart = function () {
+                    speakBtn.classList.add('speaking'); // Додаємо клас індикатора
+                    speakBtn.textContent = 'Зупинити озвучення... 🔴'; // Змінюємо текст
+                };
+
+                // Подія 2: Кінець читання (або зупинка)
+                utterThis.onend = function () {
+                    speakBtn.classList.remove('speaking'); // Знімаємо клас індикатора
+                    speakBtn.textContent = 'Слухати 🔊'; // Повертаємо текст
+                };
+
+                // Подія 3: Помилка
+                utterThis.onerror = function () {
+                    speakBtn.classList.remove('speaking');
+                    speakBtn.textContent = 'Слухати 🔊';
+                    console.error('Сталася помилка озвучення.');
+                };
+
+                synth.speak(utterThis);
+            }
+        }
+
+        speakBtn.addEventListener('click', speak);
+
+        // Enter для запуску
+        textInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                speak();
+            }
+        });
+    </script>
+
+</body>
+</html>
